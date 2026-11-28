@@ -39,7 +39,8 @@ def gable_roof(name, w, d, top, rise, mat, over=0.35, thick=0.14):
 
 
 def house(name, loc=(0, 0, 0), rot=0.0, w=6.0, d=5.0, floors=2, floor_h=2.8, wall=None, trim=None, roof_mat=None, door_col=None,
-          windows_lit=False, roof="gable", timber=False, chimney=True, shop=None, seed=1, glass_col=(1.0, 0.62, 0.28)):
+          windows_lit=False, roof="gable", timber=False, chimney=True, shop=None, seed=1, glass_col=(1.0, 0.62, 0.28), flowers=0.0,
+          weathered=0.0):
     """a house/shop: walls, windows on every floor of the front (and sides), a door, a roof (gable or flat with a
     parapet), optional timber framing, an optional shopfront (shop = sign colour) with an awning"""
     r = random.Random(seed)
@@ -64,6 +65,9 @@ def house(name, loc=(0, 0, 0), rot=0.0, w=6.0, d=5.0, floors=2, floor_h=2.8, wal
             objs.append(core.box(f"{name}_sill", (x, -d / 2 - 0.1, zc - wh / 2 - 0.1), (ww + 0.3, 0.16, 0.08), trim))
             objs.append(core.box(f"{name}_mun", (x, -d / 2 - 0.1, zc), (0.04, 0.03, wh), trim))
             objs.append(core.box(f"{name}_mun", (x, -d / 2 - 0.1, zc + wh * 0.1), (ww, 0.03, 0.04), trim))
+            if flowers and r.random() < flowers:          # a flower box under the window (lived-in detail)
+                from . import detail as D
+                objs += D.flower_box(f"{name}_fb", (x, -d / 2 - 0.2, zc - wh / 2 - 0.05), ww + 0.15, {"wood": trim}, seed * 7 + f * 13 + i)
             if r.random() < 0.35 and not windows_lit:   # shutters
                 for sx in (-1, 1):
                     objs.append(core.box(f"{name}_shut", (x + sx * (ww / 2 + 0.25), -d / 2 - 0.07, zc), (0.42, 0.05, wh + 0.1), door_m))
@@ -91,6 +95,14 @@ def house(name, loc=(0, 0, 0), rot=0.0, w=6.0, d=5.0, floors=2, floor_h=2.8, wal
                 b = core.box(f"{name}_beamd", (x0 + w / nwin / 2, -d / 2 - 0.025, f * floor_h + floor_h * 0.28), (w / nwin * 0.9, 0.07, 0.12), tm)
                 b.rotation_euler[1] = math.radians(25 * (1 if i % 2 else -1))
                 objs.append(b)
+    if weathered:   # damp, darker base of the wall and corner posts: houses that have stood for decades
+        grime = M.varied(f"{name}_grime", (0.05, 0.045, 0.04), (0.14, 0.12, 0.1), 6.0, 0.95, 0.4)
+        objs.append(core.box(f"{name}_damp", (0, -d / 2 - 0.012, 0.65), (w - 0.02, 0.02, 0.5 * weathered + 0.2), grime))
+        for sx in (-1, 1):
+            objs.append(core.box(f"{name}_corner", (sx * (w / 2 - 0.08), -d / 2 - 0.03, h / 2), (0.18, 0.08, h), trim))
+        if r.random() < 0.3:
+            from . import detail as D
+            objs.append(D.ivy(f"{name}_ivy", (r.choice((-1, 1)) * (w / 2 - 0.9), -d / 2 - 0.01, 0.1), r.uniform(1.0, 1.8), r.uniform(1.8, h * 0.8), seed, -1))
     if roof == "gable":
         objs += gable_roof(name, w, d, h, d * 0.45, roof_mat or M.roof(f"{name}_roof"))
         for o in objs[-2:]:
@@ -106,7 +118,8 @@ def house(name, loc=(0, 0, 0), rot=0.0, w=6.0, d=5.0, floors=2, floor_h=2.8, wal
     return objs
 
 
-def street(name, side=-1, x0=-14.0, x1=26.0, y=6.0, palette="1800s", lit=False, seed=3, gap=0.0, shops=0.35, max_floors=3):
+def street(name, side=-1, x0=-14.0, x1=26.0, y=6.0, palette="1800s", lit=False, seed=3, gap=0.0, shops=0.35, max_floors=3, flowers=0.0,
+           weathered=0.0):
     """a continuous row of house fronts along x at distance y (side -1 = fronts face -y, toward a camera at y < row)"""
     r = random.Random(seed)
     P = M.PALETTES[palette]
@@ -122,7 +135,7 @@ def street(name, side=-1, x0=-14.0, x1=26.0, y=6.0, palette="1800s", lit=False, 
                       wall=wall, trim=M.wood(f"{name}_t{i}", tuple(v * 0.6 for v in r.choice(P["trim"])), r.choice(P["trim"]), planks=False),
                       roof_mat=M.roof(f"{name}_r{i}", P["roofkind"], r.choice(P["roofs"])), door_col=r.choice(P["doors"]),
                       windows_lit=lit and r.random() < 0.7, roof="gable" if r.random() < 0.6 or P.get("timber") else "flat",
-                      timber=P.get("timber", False), shop=shop, seed=seed * 31 + i)
+                      timber=P.get("timber", False), shop=shop, seed=seed * 31 + i, flowers=flowers, weathered=weathered)
         x += w + gap
         i += 1
     return objs

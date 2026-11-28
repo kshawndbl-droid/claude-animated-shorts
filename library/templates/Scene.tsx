@@ -9,6 +9,7 @@ import { CamJ, V2, V3, project, push, drift, shake, impact, moveStyle, facesLeft
 import { Plate, Foreground, flicker } from "../scene/Plate";
 import { Actor, Crowd, CAST_LIGHT } from "../scene/Actor";
 import * as FX from "../scene/fx";
+import * as LV from "../scene/living";
 import { Subtitles, defaultStyle, Word } from "../../src/subtitles/Subtitles";
 import type { SceneSpec, ShotSpec } from "./spec";
 import { plateDir } from "./spec";
@@ -56,7 +57,7 @@ const cameraMove = (s: ResolvedShot, T: number, cam: CamJ | null, focusOf: (k: s
 };
 
 /** named effects usable in scene.json "fx": [name, args]. World positions ("at": [x, y, z]) are projected. */
-const renderFx = (name: string, a: Record<string, any>, T: number, cam: CamJ | null, key: string, ctx: { k: number; scene: SceneSpec; light: string }) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+const renderFx = (name: string, a: Record<string, any>, T: number, cam: CamJ | null, key: string, ctx: { k: number; scene: SceneSpec; light: string; set: LV.SetJ | null; tt: number }) => { // eslint-disable-line @typescript-eslint/no-explicit-any
   const P = a.at && cam ? project(cam, a.at as V3) : { x: a.x ?? 540, y: a.y ?? 900, ppm: a.s ?? 100 };
   const id = `${name}${key}`;
   switch (name) {
@@ -77,9 +78,17 @@ const renderFx = (name: string, a: Record<string, any>, T: number, cam: CamJ | n
     case "crowd": return cam ? <Crowd key={key} cam={cam} T={T} area={a.area} n={a.n} seed={a.seed} light={ctx.light}
       looks={(a.looks ?? ["farmer", "colonialWoman", "worker1900", "casual"]).map((l: string) => WARDROBE[l] ?? WARDROBE.casual)}
       react={a.react} face={a.face} /> : null;
+    // living environment (library/scene/living.tsx)
+    case "fgPlants": return <LV.FgPlants key={key} T={T} light={a.light ?? ctx.light} seed={a.seed ?? 1} {...a} />;
+    case "chimneys": return cam && ctx.set?.marks?.chimneys ? <LV.ChimneySmoke key={key} cam={cam} T={T} at={ctx.set.marks.chimneys} col={a.col} op={a.op} wind={a.wind} max={a.max} /> : null;
+    case "chickens": return cam ? <LV.Critters key={key} cam={cam} T={T} area={a.area} n={a.n} seed={a.seed} light={CAST_LIGHT[ctx.light] ? ctx.light : "none"} z={a.z} /> : null;
+    case "walkers": return cam ? <LV.Walkers key={key} cam={cam} T={T} light={CAST_LIGHT[ctx.light] ? ctx.light : "none"}
+      list={(a.list ?? []).map((w: any) => ({ ...w, look: WARDROBE[w.look] ?? WARDROBE.casual }))} /> : null; // eslint-disable-line @typescript-eslint/no-explicit-any
     default: return null;
   }
 };
+const OVERLAY_FX = ["fog", "rain", "snow", "leaves", "lightning", "fgPlants"];
+const SKY_COVER: Record<string, number> = { storm: 1, overcast: 0.9, night_moon: 0.35, dusk: 0.5, dawn: 0.4 };
 
 const Title: React.FC<{ T: number; t: NonNullable<ShotSpec["title"]>; t0: number }> = ({ T, t, t0 }) => {
   const at = t0 + (t.at ?? 0.3), d = t.d ?? 2.4, k = clamp01((T - at) / 0.4) * (1 - clamp01((T - at - d) / 0.5));
@@ -92,9 +101,11 @@ const Title: React.FC<{ T: number; t: NonNullable<ShotSpec["title"]>; t0: number
   );
 };
 
-export const ShotView: React.FC<{ scene: SceneSpec; shot: ResolvedShot; cam: CamJ | null; T: number; fr: number }> = ({ scene, shot, cam, T, fr }) => {
+export const ShotView: React.FC<{ scene: SceneSpec; shot: ResolvedShot; cam: CamJ | null; T: number; fr: number; set?: LV.SetJ | null }> = ({ scene, shot, cam, T, fr, set = null }) => {
   const light = lightOf(shot), k = flicker(T);
-  const lit = (shot.layers ?? []).includes("flicker");
+  const layers = shot.layers ?? [];
+  const lit = layers.includes("flicker");
+  const fxArgs = (n: string) => (shot.fx ?? []).find(([m]) => m === n)?.[1] as Record<string, any> | undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
   const states = (shot.actors ?? []).filter((a) => !(a.hidden && T >= a.hidden[0] && T < a.hidden[1]))
     .map((a, i) => ({ a, i, s: actorState(a, T, { blinkSeed: i * 3 + 1 }) }));
   const focusOf = (key: string): V2 | null => {
@@ -122,15 +133,25 @@ export const ShotView: React.FC<{ scene: SceneSpec; shot: ResolvedShot; cam: Cam
     const flip = a.face === "left" ? true : a.face === "right" ? false : s.dir ? facesLeft(cam, s.pos, s.dir) : false;
     return <Actor key={i} cam={cam} at={s.pos} look={look} pose={s.pose} flip={flip} light={L} k={lit ? k : undefined} shadow={a.shadow ?? 0.5} />;
   });
-  const fx = (shot.fx ?? []).map(([n, a], i) => renderFx(n, a ?? {}, T, cam, `${shot.id}_${i}`, { k, scene, light }));
+  const tt = T - shot.t0;
+  const fx = (shot.fx ?? []).map(([n, a], i) => renderFx(n, a ?? {}, T, cam, `${shot.id}_${i}`, { k, scene, light, set, tt }));
+  const skyA = fxArgs("sky") ?? {}, windA = fxArgs("wind") ?? {};
+  // the sky is at infinity: it zooms with the plate but slides much less on drifts and tracks (parallax)
+  const skyMove = { ...mv, dx: mv.dx * 0.25, dy: mv.dy * 0.25 };
+  const haze = layers.includes("depth") ? { color: night(light) ? "#30406a" : "#d8c4a8", amount: skyA.haze ?? 0.22 } : undefined;
   return <>
+    {layers.includes("sky") && cam && set?.sky && <AbsoluteFill style={moveStyle(skyMove)}>
+      <LV.Sky cam={cam} sky={set.sky} T={T} cover={skyA.cover ?? SKY_COVER[light] ?? 0.45} wind={skyA.wind ?? 1} seed={skyA.seed ?? 1} />
+    </AbsoluteFill>}
     <AbsoluteFill style={moveStyle(mv)}>
-      <Plate dir={dir} flick={lit ? k : undefined} haze={(shot.layers ?? []).includes("depth") ? { color: night(light) ? "#30406a" : "#d8c4a8", amount: 0.22 } : undefined} />
-      {fx.filter((_, i) => !["fog", "rain", "snow", "leaves", "lightning"].includes(shot.fx![i][0]))}
+      <Plate dir={dir} flick={lit ? k : undefined} haze={haze}
+        base={layers.includes("wind") ? <LV.LivingPlate dir={dir} T={tt} wind={windA.amount ?? 5} id={`wind${shot.id}`} /> : undefined} />
+      {fx.filter((_, i) => !OVERLAY_FX.includes(shot.fx![i][0]))}
       {actors}
     </AbsoluteFill>
-    {(shot.layers ?? []).includes("fg") && <AbsoluteFill style={moveStyle(fgMove)}><Foreground dir={dir} blur={2} /></AbsoluteFill>}
-    {fx.filter((_, i) => ["fog", "rain", "snow", "leaves", "lightning"].includes(shot.fx![i][0]))}
+    {layers.includes("fg") && <AbsoluteFill style={moveStyle(fgMove)}><Foreground dir={dir} blur={2} /></AbsoluteFill>}
+    {fx.filter((_, i) => OVERLAY_FX.includes(shot.fx![i][0]) && shot.fx![i][0] !== "fgPlants")}
+    {fx.filter((_, i) => shot.fx![i][0] === "fgPlants").map((f, i) => <AbsoluteFill key={`fp${i}`} style={moveStyle({ ...mv, zoom: 1 + (mv.zoom - 1) * 2, dx: mv.dx * 2 })}>{f}</AbsoluteFill>)}
     {shot.blows.map((t, i) => <FX.FlashCut key={i} T={T} at={t} d={0.1} />)}
     <FX.Grade fr={fr} look={shot.grade ?? "true"} vig={shot.vig} id={`g${shot.id}`} />
     {shot.title && <Title T={T} t={shot.title} t0={shot.t0} />}
@@ -162,6 +183,7 @@ export const SceneView: React.FC<{ scene: SceneSpec; from?: number; captions?: b
   const { fps } = useVideoConfig();
   const fr = useCurrentFrame(), T = from + fr / fps;
   const cams = useJsonFiles<CamJ>(scene.shots.map((s) => `${plateDir(scene, s)}/cam.json`));
+  const sets = useJsonFiles<LV.SetJ>(scene.shots.map((s) => `${plateDir(scene, s)}/set.json`));
   const [words] = useJsonFiles<Word[]>(scene.words ? [scene.words] : []);
   const shots = scene.shots.map((s) => resolveShot(s, scene));
   const i = Math.max(0, shots.findIndex((s) => T >= s.t0 - 1e-6 && T < s.t1 - 1e-6));
@@ -174,7 +196,7 @@ export const SceneView: React.FC<{ scene: SceneSpec; from?: number; captions?: b
   return (
     <AbsoluteFill style={{ background: "#000", overflow: "hidden" }}>
       <AbsoluteFill style={{ ...whipOut, ...whipIn }}>
-        <ShotView scene={scene} shot={shot} cam={cams[idx]} T={T} fr={fr} />
+        <ShotView scene={scene} shot={shot} cam={cams[idx]} T={T} fr={fr} set={sets[idx]} />
       </AbsoluteFill>
       {transitionLayer(shot, T)}
       {next?.transition === "dip" && <FX.DipToBlack T={T} at={next.t0} d={0.25} />}

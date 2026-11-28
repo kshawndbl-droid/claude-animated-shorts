@@ -18,9 +18,9 @@ t0 = time.time()
 sc = core.reset()
 name = a("--set", "village")
 kw = {}
-for k in ("period", "season", "kind"):
+for k in ("period", "season", "kind", "detail"):
     if a("--" + k):
-        kw[k] = a("--" + k)
+        kw[k] = int(a("--" + k)) if k == "detail" else a("--" + k)
 if a("--seed"):
     kw["seed"] = int(a("--seed"))
 light = a("--light", "golden")
@@ -40,18 +40,45 @@ cam = core.camera(sc, loc, look, lens, fstop=f("--fstop") or core.preset_fstop(a
 out = a("--out", f"out/sets/{name}/")
 os.makedirs(out, exist_ok=True)
 core.write_cam(cam, os.path.join(out, "cam.json"))
-core.render_to(sc, os.path.join(out, "plate.png"))
 layers = (a("--layers") or "").split(",")
+if "sky" in layers:
+    # the sky is drawn in 2D (gradient, sun glow, moving clouds): the plate keeps alpha where the sky is
+    sc.render.film_transparent = True
+    sc.render.image_settings.color_mode = "RGBA"
+if "wind" in layers:
+    # living vegetation: back.png = the set with plants invisible to the camera (they still cast shadows and show in
+    # reflections), veg.png = only the plants. Remotion sways veg over back; plate.png is their still composite.
+    core.render_hidden(sc, os.path.join(out, "back.png"))
+    core.render_only(sc, os.path.join(out, "veg.png"))
+    import subprocess
+    subprocess.run(["python3", "-c", "import sys;from PIL import Image;b=Image.open(sys.argv[1]).convert('RGBA');"
+                    "b.alpha_composite(Image.open(sys.argv[2]).convert('RGBA'));b.save(sys.argv[3])",
+                    *(os.path.join(out, f) for f in ("back.png", "veg.png", "plate.png"))], check=True)
+else:
+    core.render_to(sc, os.path.join(out, "plate.png"))
+sc.render.film_transparent = False
+sc.render.image_settings.color_mode = "RGB"
 flick = [l for l in marks.get("lights", []) if l.energy > 0]
 if "flicker" in layers and flick:
     core.render_variant(sc, os.path.join(out, "plate_hi.png"), flick, 1.35)
     core.render_variant(sc, os.path.join(out, "plate_lo.png"), flick, 0.7)
+if "veg" in layers and "wind" not in layers:
+    core.render_only(sc, os.path.join(out, "veg.png"))
 if "depth" in layers:
     core.render_depth(sc, os.path.join(out, "depth.png"))
 if "fg" in layers:
     core.render_foreground(sc, os.path.join(out, "fg.png"), cam, float(a("--near", "4")))
-info = dict(set=name, args=core.ARGS, light=light, quality=q, stage=list(stage), cam=dict(loc=list(loc), look=list(look), lens=lens),
-            marks={k: (list(v) if isinstance(v, tuple) else v) for k, v in marks.items() if k in ("stage", "door", "fire", "jetty", "path", "heading")},
+P = lighting.PRESETS[light]
+sun_dir = None
+if P["sun"]:
+    import math as _m
+    el, az = P["sun"][0], float(a("--sun")) if a("--sun") else P["sun"][1]
+    # direction TOWARD the sun (opposite to the light's travel)
+    sun_dir = [-_m.sin(_m.radians(az)) * _m.cos(_m.radians(el)), -_m.cos(_m.radians(az)) * _m.cos(_m.radians(el)), _m.sin(_m.radians(el))]
+sky = dict(zenith=list(P["sky"][0]), horizon=list(P["sky"][1]), exposure=sc.view_settings.exposure, sun=sun_dir,
+           sun_col=list(P["sun"][3]) if P["sun"] else None, stars=bool(P.get("stars")))
+info = dict(set=name, args=core.ARGS, light=light, quality=q, sky=sky, stage=list(stage), cam=dict(loc=list(loc), look=list(look), lens=lens),
+            marks={k: (list(v) if isinstance(v, tuple) else v) for k, v in marks.items() if k in ("stage", "door", "fire", "jetty", "path", "heading", "chimneys")},
             seconds=round(time.time() - t0, 1))
 json.dump(info, open(os.path.join(out, "set.json"), "w"), indent=1)
 print("done", out, info["seconds"], "s")

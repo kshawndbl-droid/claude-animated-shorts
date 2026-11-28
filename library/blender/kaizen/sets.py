@@ -21,6 +21,7 @@ from . import materials as M
 from . import nature as N
 from . import buildings as B
 from . import props as PR
+from . import detail as D
 
 SEASON_LEAF = {"summer": 0.0, "autumn": 0.85, "spring": 0.0, "winter": None}
 
@@ -42,18 +43,33 @@ def _trees_around(terrain, rnd, n, area, avoid, kind, bark, leaf, needles=None, 
     return placed
 
 
-def village(sc, period="1800s", season="summer", seed=1, lit=False):
+def _chimneys():
+    """world tops of every chimney (marks for 2D chimney smoke)"""
+    import bpy
+    from mathutils import Vector
+    bpy.context.view_layer.update()
+    out = []
+    for o in bpy.data.objects:
+        if o.name.endswith("_chim"):
+            pts = [o.matrix_world @ Vector(c) for c in o.bound_box]
+            out.append([round(sum(p.x for p in pts) / 8, 2), round(sum(p.y for p in pts) / 8, 2), round(max(p.z for p in pts), 2)])
+    return out
+
+
+def village(sc, period="1800s", season="summer", seed=1, lit=False, detail=1):
+    """detail=1 (default): the dressed village (dense meadow, oaks, layered hills, clutter, puddles, laundry...);
+    detail=0: the bare kit (faster look-dev only, never for a delivered Short)"""
     rnd = random.Random(seed)
     road = [(-60, -1.0), (-20, 0.3), (0, 0.0), (20, -0.4), (60, 1.2)]
     snow = 0.8 if season == "winter" else 0.0
     T = N.Terrain(path=road, path_w=2.2, hills=0.8, flat=[(0, 0, 6)], seed=seed)
-    T.build(M.ground("snow" if snow else ("drygrass" if season == "autumn" else "grass"), path="path", path_kind="snow" if snow else "dirt", snow=snow))
+    T.build(M.ground("snow" if snow else ("drygrass" if season == "autumn" else "grass"), path="path", path_kind="snow" if snow else ("road" if detail else "dirt"), snow=snow))
+    fl, we = (0.35, 1.0) if detail else (0.0, 0.0)
     # houses on both sides of the road, so a camera looking along it (heading ~80) sees two rows recede into the distance
-    B.street("far", -1, -30, 60, 8.0, period, lit=lit, seed=seed, gap=rnd.uniform(1.5, 4.0), shops=0.25, max_floors=2)
-    B.street("near", 1, -30, 60, -8.5, period, lit=lit, seed=seed + 50, gap=rnd.uniform(2.0, 5.0), shops=0.2, max_floors=2)
+    B.street("far", -1, -30, 60, 8.0, period, lit=lit, seed=seed, gap=rnd.uniform(1.5, 4.0), shops=0.25, max_floors=2, flowers=fl, weathered=we)
+    B.street("near", 1, -30, 60, -8.5, period, lit=lit, seed=seed + 50, gap=rnd.uniform(2.0, 5.0), shops=0.2, max_floors=2, flowers=fl, weathered=we)
     leaf = M.leaves("leaf", autumn=SEASON_LEAF.get(season) or 0.0)
     bark = M.bark("bark", snow=snow)
-    _trees_around(T, rnd, 14, (-45, 45, 14, 40), lambda x, y: False, "broadleaf" if season != "winter" else "winter", bark, leaf)
     fw = M.wood("fence_wood", (0.12, 0.08, 0.05), (0.3, 0.22, 0.14), planks=False)
     B.fence("fence1", (-14, 4.0), (-3, 4.2), fw)
     B.fence("fence2", (5, 4.2), (16, 3.9), fw)
@@ -63,15 +79,38 @@ def village(sc, period="1800s", season="summer", seed=1, lit=False):
     PR.crate((-5.0, 6.3, 0), 0.3)
     PR.well((-11.0, 2.8, 0))
     PR.haystack((19.0, 5.5, 0), 1.0)
-    N.grass_tufts("grass", T, (-25, 40, -5, 5), 9000, leaf, seed, avoid=lambda x, y: T.lateral(x, y) < 2.4, hs=(0.06, 0.18))
+    if not detail:
+        _trees_around(T, rnd, 14, (-45, 45, 14, 40), lambda x, y: False, "broadleaf" if season != "winter" else "winter", bark, leaf)
+        N.grass_tufts("grass", T, (-25, 40, -5, 5), 9000, leaf, seed, avoid=lambda x, y: T.lateral(x, y) < 2.4, hs=(0.06, 0.18))
+        for hd in (0, 90, -90):
+            N.far_hills(f"hills{hd}", M.varied("hillmat", (0.08, 0.12, 0.06), (0.2, 0.26, 0.12), 0.05, 0.9, 0.0), dist=110, height=18, seed=seed + hd, heading=hd)
+        return dict(stage=(0, 0, 0), path=road, heading=80.0, terrain=T, chimneys=_chimneys())
+    # ---- dressing
+    pal = "autumn" if season == "autumn" else "dry" if season == "dry" else "summer"
+    if season != "winter":
+        # big oaks between and behind the houses, and a few along the road ends: they break the roof line and sway
+        for i, (x, y) in enumerate([(rnd.uniform(-30, 60), rnd.choice((rnd.uniform(13, 22), rnd.uniform(-22, -13)))) for _ in range(16)]
+                                   + [(26, 4.5), (34, -4.8), (-8, -5.2), (48, 5.0)]):
+            D.oak(f"oak{i}", (x, y), rnd.uniform(7, 11), bark, 300 + i, T.height(x, y))
+        near = (3.0, 0.0, 9.0)
+        D.meadow("meadow", T, (-25, 50, -7.5, 7.5), 42000, seed, avoid=lambda x, y: T.lateral(x, y) < 2.3 or abs(y) > 7.6,
+                 hs=(0.08, 0.34), palette=pal, flowers=0.012, near=near)
+    else:
+        _trees_around(T, rnd, 14, (-45, 45, 14, 40), lambda x, y: False, "winter", bark, leaf)
+    D.pebbles("pebbles", T, (-25, 50, -3, 3), 3500, seed, avoid=lambda x, y: T.lateral(x, y) > 2.6)
+    D.litter("straw", T, (-20, 40, -2.5, 2.5), 900, seed, avoid=lambda x, y: T.lateral(x, y) > 2.2, kind="straw" if season != "autumn" else "leaves")
+    D.ruts("ruts", road, T, 1.5, seed)
+    D.puddles("puddle", T, [(rnd.uniform(-6, 30), rnd.uniform(-1, 1), rnd.uniform(0.3, 0.8)) for _ in range(5)], seed)
+    D.dress_front("dressF", -26, 56, 4.6, -1, seed + 3, T)
+    D.dress_front("dressN", -26, 56, -5.1, 1, seed + 4, T)
+    D.laundry("laundry", (5.0, 5.0), (9.5, 5.3), seed)
     for i in range(16):
-        x, y = rnd.uniform(-30, 50), rnd.choice((rnd.uniform(-5, -3.2), rnd.uniform(3.2, 5)))
+        x, y = rnd.uniform(-30, 50), rnd.choice((rnd.uniform(-5.5, -3.2), rnd.uniform(3.2, 5.5)))
         if T.lateral(x, y) > 3:
             N.bush(f"bush{i}", (x, y), rnd.uniform(0.6, 1.1), leaf, seed + i, T.height(x, y))
-    hm = M.varied("hillmat", (0.08, 0.12, 0.06), (0.2, 0.26, 0.12), 0.05, 0.9, 0.0)
     for hd in (0, 90, -90):
-        N.far_hills(f"hills{hd}", hm, dist=110, height=18, seed=seed + hd, heading=hd)
-    return dict(stage=(0, 0, 0), path=road, heading=80.0, terrain=T)
+        D.range_layers(f"range{hd}", heading=hd, seed=seed + hd, palette="snow" if snow else "dry" if season == "dry" else "green")
+    return dict(stage=(0, 0, 0), path=road, heading=80.0, terrain=T, chimneys=_chimneys())
 
 
 def street(sc, period="victorian", seed=2, lit=False, paved=False, length=70.0):

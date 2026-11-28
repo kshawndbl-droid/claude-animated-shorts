@@ -264,7 +264,7 @@ def render_foreground(sc, path, cam, near=4.0):
     cp = cam.matrix_world.translation
     changed = []
     for o in sc.objects:
-        if o.type != "MESH" or o.get("kind") in ("ground", "grass", "backdrop"):
+        if o.type != "MESH" or o.get("kind") in ("ground", "grass", "backdrop", "decal"):
             # ground, scattered grass (one mesh spread over the whole set) and backdrops never go in the near layer:
             # they would be drawn over the characters far away
             if o.type == "MESH":
@@ -288,3 +288,33 @@ def render_foreground(sc, path, cam, near=4.0):
 def seed_all(seed):
     random.seed(seed)
     return random.Random(seed)
+
+
+def render_hidden(sc, path, kinds=("tree", "bush", "grass", "veg")):
+    """the plate without these kinds in camera view (they keep their shadows and reflections): the still layer under
+    a swaying vegetation layer"""
+    changed = []
+    for o in sc.objects:
+        if o.type == "MESH" and o.get("kind") in kinds:
+            changed.append((o, o.visible_camera))
+            o.visible_camera = False
+    render_to(sc, path)
+    for o, v in changed:
+        o.visible_camera = v
+
+
+def render_only(sc, path, kinds=("tree", "bush", "grass", "veg")):
+    """an RGBA layer with only the objects of these kinds (everything else held out, so they stay correctly hidden
+    behind houses): Remotion sways this layer with the wind (vegetation, laundry, flags)"""
+    changed = []
+    for o in sc.objects:
+        if o.type == "MESH" and o.get("kind") not in kinds:
+            changed.append((o, o.is_holdout))
+            o.is_holdout = True
+    old_t, old_m = sc.render.film_transparent, sc.render.image_settings.color_mode
+    sc.render.film_transparent = True
+    sc.render.image_settings.color_mode = "RGBA"
+    render_to(sc, path)
+    sc.render.film_transparent, sc.render.image_settings.color_mode = old_t, old_m
+    for o, h in changed:
+        o.is_holdout = h

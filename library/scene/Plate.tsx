@@ -19,9 +19,10 @@ export const Plate: React.FC<{
   flick?: number;            // 0..1: cross-fade lo -> hi (needs plate_hi/lo.png); undefined = plain plate.png
   haze?: { color: string; amount: number };   // depth haze strength 0..1 (needs depth.png)
   style?: React.CSSProperties;
-}> = ({ dir, flick, haze, style }) => (
+  base?: React.ReactNode;    // replaces plate.png (e.g. <LivingPlate>: back.png + swaying vegetation)
+}> = ({ dir, flick, haze, style, base }) => (
   <AbsoluteFill style={style}>
-    {flick === undefined ? <Img src={staticFile(`${dir}/plate.png`)} style={full} /> : <>
+    {base ? base : flick === undefined ? <Img src={staticFile(`${dir}/plate.png`)} style={full} /> : <>
       <Img src={staticFile(`${dir}/plate_lo.png`)} style={full} />
       <Img src={staticFile(`${dir}/plate_hi.png`)} style={{ ...full, opacity: flick }} />
     </>}
