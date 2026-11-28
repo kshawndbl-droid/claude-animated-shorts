@@ -1,0 +1,350 @@
+{
+ "slug": "env-test",
+ "genre": "history",
+ "grade": "golden",
+ "cast": {
+  "anna": {
+   "look": "colonialWoman"
+  },
+  "tom": {
+   "look": "farmer"
+  }
+ },
+ "shots": [
+  {
+   "id": "s1",
+   "t0": 0,
+   "t1": 5,
+   "template": "establishing",
+   "grade": "golden",
+   "set": {
+    "set": "village",
+    "period": "1800s",
+    "light": "golden",
+    "cam": "wide",
+    "stage": "3,0",
+    "dist": 4.6,
+    "height": 1.1,
+    "lens": 24,
+    "aim": 1.9
+   },
+   "layers": [
+    "sky",
+    "wind",
+    "depth",
+    "fg"
+   ],
+   "actors": [
+    {
+     "who": "anna",
+     "path": [
+      [
+       2.2,
+       -0.6
+      ],
+      [
+       7,
+       -0.2
+      ]
+     ],
+     "go": [
+      {
+       "t0": 0.3,
+       "t1": 6,
+       "speed": 0.8
+      }
+     ]
+    }
+   ],
+   "fx": [
+    [
+     "sky",
+     {
+      "cover": 0.5
+     }
+    ],
+    [
+     "wind",
+     {
+      "amount": 5
+     }
+    ],
+    [
+     "chimneys"
+    ],
+    [
+     "chickens",
+     {
+      "area": [
+       5,
+       9,
+       -1.8,
+       1.2
+      ],
+      "n": 5
+     }
+    ],
+    [
+     "walkers",
+     {
+      "list": [
+       {
+        "look": "farmer",
+        "from": [
+         16,
+         -2.2
+        ],
+        "to": [
+         15,
+         3
+        ],
+        "speed": 0.9
+       },
+       {
+        "look": "medievalPeasant",
+        "from": [
+         22,
+         1.5
+        ],
+        "to": [
+         12,
+         1.2
+        ],
+        "speed": 1.0,
+        "t0": -3
+       }
+      ]
+     }
+    ],
+    [
+     "birds",
+     {
+      "y": 520,
+      "n": 5,
+      "speed": 60
+     }
+    ],
+    [
+     "fgPlants",
+     {
+      "side": "both",
+      "h": 460,
+      "n": 70
+     }
+    ]
+   ],
+   "move": {
+    "kind": "push",
+    "from": 1.0,
+    "to": 1.06
+   }
+  },
+  {
+   "id": "s2",
+   "t0": 5,
+   "t1": 10,
+   "template": "walkTalk",
+   "grade": "golden",
+   "set": {
+    "set": "village",
+    "period": "1800s",
+    "light": "golden",
+    "cam": "low",
+    "stage": "4.5,2.4",
+    "heading": 105,
+    "dist": 3.0,
+    "height": 0.45,
+    "lens": 22,
+    "aim": 1.1
+   },
+   "layers": [
+    "sky",
+    "wind",
+    "depth",
+    "fg"
+   ],
+   "actors": [
+    {
+     "who": "anna",
+     "path": [
+      [
+       10,
+       2.9
+      ],
+      [
+       5.2,
+       2.5
+      ]
+     ],
+     "go": [
+      {
+       "t0": 5.1,
+       "t1": 10,
+       "speed": "fit"
+      }
+     ]
+    }
+   ],
+   "fx": [
+    [
+     "sky",
+     {
+      "cover": 0.45,
+      "seed": 2
+     }
+    ],
+    [
+     "wind",
+     {
+      "amount": 7
+     }
+    ],
+    [
+     "chimneys"
+    ],
+    [
+     "chickens",
+     {
+      "area": [
+       6,
+       9,
+       1.0,
+       2.0
+      ],
+      "n": 3,
+      "seed": 3
+     }
+    ],
+    [
+     "fgPlants",
+     {
+      "side": "left",
+      "h": 600,
+      "n": 60,
+      "kind": "weeds",
+      "seed": 4
+     }
+    ],
+    [
+     "dust",
+     {}
+    ]
+   ],
+   "move": {
+    "kind": "track",
+    "dx": -60,
+    "to": 1.05,
+    "focus": "anna"
+   },
+   "transition": "cut"
+  },
+  {
+   "id": "s3",
+   "t0": 10,
+   "t1": 15,
+   "template": "establishing",
+   "grade": "night",
+   "set": {
+    "set": "village",
+    "period": "1800s",
+    "light": "storm",
+    "cam": "wide",
+    "stage": "3,0",
+    "dist": 4.6,
+    "height": 1.1,
+    "lens": 24,
+    "aim": 1.9,
+    "lit": 1
+   },
+   "layers": [
+    "sky",
+    "wind",
+    "depth",
+    "fg",
+    "flicker"
+   ],
+   "actors": [
+    {
+     "who": "tom",
+     "path": [
+      [
+       9,
+       0.3
+      ],
+      [
+       3.2,
+       -0.3
+      ]
+     ],
+     "go": [
+      {
+       "t0": 10.2,
+       "t1": 15,
+       "speed": "fit",
+       "run": true
+      }
+     ],
+     "hold": "lantern",
+     "pose": {
+      "lit": 1
+     }
+    }
+   ],
+   "fx": [
+    [
+     "sky",
+     {
+      "cover": 1,
+      "wind": 2.5,
+      "seed": 3
+     }
+    ],
+    [
+     "wind",
+     {
+      "amount": 12
+     }
+    ],
+    [
+     "rain",
+     {
+      "heavy": 0.9,
+      "wind": 0.3
+     }
+    ],
+    [
+     "lightning",
+     {
+      "times": [
+       11.3,
+       13.6
+      ]
+     }
+    ],
+    [
+     "fog",
+     {
+      "op": 0.22,
+      "y0": 1250
+     }
+    ],
+    [
+     "fgPlants",
+     {
+      "side": "both",
+      "h": 420,
+      "n": 60,
+      "wind": 2.6,
+      "seed": 5
+     }
+    ]
+   ],
+   "move": {
+    "kind": "handheld",
+    "to": 1.06,
+    "shake": 3
+   },
+   "transition": "dip"
+  }
+ ]
+}
